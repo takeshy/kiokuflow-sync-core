@@ -8,7 +8,7 @@ kiokuflow stores a workspace **flat** in one Google Drive folder. A file's Drive
 
 | Entry point | What it provides |
 |---|---|
-| `kiokuflow-sync-core/protocol` | `SyncMeta` / `FileSyncMeta` types, system file names, `computeSyncDiff`, push guards (`remoteChangedSincePushSnapshot`, duplicate-path checks, pending-deletion cancellation), `_sync-meta.json` reconciliation (`pickSyncMetaToKeep`, `mergeSyncMetaSnapshots`, `isFileRemovedFromSyncRoot`, `addUntrackedFilesToSyncMeta`, `refreshDriftedSyncMetaEntries`, `reconcileSyncMetaWithListing`, `syncMetaFromDriveFiles`), `syncMetaSnapshotChanged`, `duplicateRemotePaths` |
+| `kiokuflow-sync-core/protocol` | `SyncMeta` / `FileSyncMeta` types, system file names, `computeSyncDiff`, push guards (`remoteChangedSincePushSnapshot`, duplicate-path checks, pending-deletion cancellation), `_sync-meta.json` reconciliation (`pickSyncMetaToKeep`, `mergeSyncMetaSnapshots`, `isFileRemovedFromSyncRoot`, `addUntrackedFilesToSyncMeta`, `refreshDriftedSyncMetaEntries`, `reconcileSyncMetaWithListing`, `syncMetaFromDriveFiles`), `syncMetaSnapshotChanged`, `duplicateRemotePaths`, `rebindReplacements`, `occupiedRenameTargets`, `assertRegistrySnapshot` |
 | `kiokuflow-sync-core/paths` | Sync exclusion: system files and folders, excluded folder names, user glob patterns (`isUserExcludedPath`), and `isSyncExcludedPath(path, options)` with client-specific prefixes and segments |
 | `kiokuflow-sync-core/files` | One text/binary/MIME table for every client: `shouldTreatAsBinaryFile`, `guessMimeType`, `isTextFileName`, `isBinaryMimeType`, `looksLikeBinary`, large-file threshold |
 | `kiokuflow-sync-core/conflict` | Conflict backup names: `buildConflictBackupName` (reversible, millisecond timestamp) and `parseConflictBackupName` (also reads every legacy format) |
@@ -46,10 +46,12 @@ The output is standard ESM with explicit `.js` import extensions. It loads direc
 
 ## Updating consumers
 
-After a library commit is pushed to `main`, pin every consumer to it in one step:
+Obsidian vendors the TypeScript sources with host-specific changes. Run `node scripts/sync-helpers.mjs` to copy the standalone registry and filesystem helpers into the sibling Obsidian checkout. Use `--check` to verify them without writing. Review other upstream changes separately and update the source references in the vendor README.
+
+After a library commit is pushed to `main`, pin the Web and Desktop plugin dependencies to it in one step:
 
 ```bash
-npm run sync-plugins -- ../kiokuflow ../obsidian-kiokuflow ../kiokuflow-gdrive
+npm run sync-plugins -- ../kiokuflow ../kiokuflow-gdrive
 ```
 
 The script refuses to run while the library has uncommitted changes or when `HEAD` is not on `origin/main`. It validates every consumer's `package.json` first and then runs `npm install --save-exact git+https://…#<sha>` in each one. Review and commit each consumer's `package.json` and `package-lock.json` afterwards.
