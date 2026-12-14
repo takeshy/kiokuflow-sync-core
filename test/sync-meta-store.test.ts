@@ -239,3 +239,34 @@ test("upsertDriveFileInMeta keeps publish state; removeFilesFromMeta reports cha
   assert.equal(removeFilesFromMeta(meta, ["a"]), true);
   assert.deepEqual(syncMetaFromListing([], null).files, {});
 });
+
+test("reconciliation overlaps the registry and root reads without listing twice on a match", async () => {
+  const meta: SyncMeta = { lastUpdatedAt: "1", files: { a: entry("a.md", "h") } };
+  const { drive, calls } = fakeDrive([metaFile("m", meta, "t"), { id: "a", ...entry("a.md", "h"), parents: ["root"] }]);
+  const list = drive.listUserFiles;
+  let listings = 0;
+  drive.listUserFiles = (...args) => { listings++; return list(...args); };
+  const pending = createSyncMetaStore(drive).readReconciled("tok", "root");
+  assert.equal(listings, 1);
+  assert.deepEqual(calls, ["find:_sync-meta.json"]);
+  assert.deepEqual((await pending).meta, meta);
+  assert.equal(listings, 1);
+});
+
+test("a listing from before a concurrent push cannot roll back or resurrect entries", async () => {
+  const meta: SyncMeta = { lastUpdatedAt: "1", files: { a: entry("a.md", "new") } };
+  const { drive, calls } = fakeDrive([metaFile("m", meta, "t")]);
+  let listings = 0;
+  drive.listUserFiles = async () => ++listings === 1
+    ? [{ id: "a", ...entry("a.md", "old") }, { id: "b", ...entry("deleted.md", "x") }]
+    : [{ id: "a", ...entry("a.md", "new") }];
+  const store = createSyncMetaStore(drive);
+  assert.deepEqual((await store.readReconciled("tok", "root")).meta, meta);
+  assert.equal(listings, 2);
+  drive.listUserFiles = async () => {
+    if (++listings === 3) return [{ id: "a", ...entry("a.md", "old") }];
+    throw new Error("listing failed");
+  };
+  await assert.rejects(store.readReconciled("tok", "root"), /listing failed/);
+  assert.equal(calls.some(c => c.startsWith("update:")), false);
+});
